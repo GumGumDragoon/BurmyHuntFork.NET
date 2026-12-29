@@ -321,6 +321,8 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
         Log($"Starting Distortion Scanner for {Settings.DistortionConditions.DistortionLocation}...");
         int tries = 1;
         ulong? lastGroup0Seed = null;
+        int dAlpha = 0, dShiny = 0, dBoth = 0;
+        var dStarted = DateTime.Now;
         int count = Settings.DistortionConditions.DistortionLocation switch
         {
             ArceusMap.ObsidianFieldlands => 16,
@@ -421,6 +423,9 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
 
                     var (match, shiny, logs) = ReadDistortionSeed(dex, i, group_seed, encounter_slot_sum, common_sum);
                     loglist.Add(logs);
+                    if (match.IsAlpha) dAlpha++;
+                    if (shiny) dShiny++;
+                    if (shiny && match.IsAlpha) dBoth++;
                     string[] monlist = Settings.SpeciesToHunt.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries);
 
                     if (shiny || Settings.DistortionConditions.AnyAlpha && match.IsAlpha)
@@ -434,7 +439,7 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                                 var print = Hub.Config.StopConditions.GetAlphaPrintName(match);
                                 EchoUtil.EchoEmbed("", print, url, "", false);
                                 Log(logs);
-                                break;
+                                continue;
                             }
                         }
 
@@ -446,7 +451,7 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                             var print = Hub.Config.StopConditions.GetAlphaPrintName(match);
                             EchoUtil.EchoEmbed("", print, url, "", false);
                             Log(logs);
-                            break;
+                            continue;
                         }
 
                         matchlist.Add((match, FillDistortionCoords(i)));
@@ -525,6 +530,8 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
             Log(report);
             loglist.Clear();
             tries++;
+            if ((tries - 1) % 10 == 0)
+                Log($"[Console {Connection.Name}] Distortion hunt: {tries - 1} passes in {(DateTime.Now - dStarted).TotalMinutes:F0} min. Seen so far: {dAlpha} alpha, {dShiny} shiny, {dBoth} shiny alpha.");
 
             if (Settings.OutbreakConditions.CheckDistortionFirst && Settings.BotType == ArceusMode.MassiveOutbreakHunter)
                 return;
@@ -1460,7 +1467,6 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
             await System.IO.File.WriteAllTextAsync(fileName, sb.ToString(), token).ConfigureAwait(false);
 
             Log($"[Anomaly] Groups {previousIndex} and {currentIndex} matched -- raw memory dumped to {fileName}");
-            EchoUtil.Echo($"Anomaly detected: groups {previousIndex} and {currentIndex} in {location} matched identically. Dump saved to AnomalyDumps folder -- please send it over if you can.");
         }
         catch (Exception ex)
         {
@@ -2762,7 +2768,10 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
         }
         ulong slotDraw = rng.Next();
         draws++;
-        var areaSlots = TreeAreaSlots[table];
+        var rawSlots = TreeAreaSlots[table];
+        var areaSlots = rawSlots.Where(sl => !sl.Alpha)
+            .SelectMany(sl => new[] { sl }.Concat(rawSlots.Where(al => al.Alpha && al.Species == sl.Species)))
+            .ToArray();
         int total = areaSlots.Sum(sl => sl.Weight);
         double slot = slotDraw / Math.Pow(2, 64) * total;
         var chosen = areaSlots[^1];
@@ -2893,9 +2902,167 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
             {
                 say($"[TreeHunt] Watchdog: the game restart took longer than {watchdogMinutes} min (try {attempt} of 3), so it was cancelled. Closing the game and trying again...");
                 EchoUtil.Echo($"[Console {Connection.Name}] Watchdog: the game got stuck while restarting (try {attempt} of 3). Restarting it again.");
+                try
+                {
+                    Connection.Reset();
+                    say("[TreeHunt] Reconnected to the console before retrying.");
+                }
+                catch (Exception rx) when (rx is not OperationCanceledException)
+                {
+                    say($"[TreeHunt] Could not reconnect to the console before retrying ({rx.Message}).");
+                }
             }
         }
         return false;
+    }
+
+    private static readonly Dictionary<string, (int Min, int Max, bool Multi)> TreeRewardTable = new()
+    {
+        ["0101"] = (3, 3, false),
+        ["0102"] = (5, 6, true),
+        ["0103"] = (5, 6, true),
+        ["0106"] = (5, 6, true),
+        ["0113"] = (3, 3, false),
+        ["0116"] = (2, 3, false),
+        ["0201"] = (2, 3, false),
+        ["0301"] = (5, 6, true),
+        ["0302"] = (5, 6, true),
+        ["0303"] = (5, 6, true),
+        ["0305"] = (2, 3, false),
+        ["0307"] = (2, 3, false),
+        ["0308"] = (2, 3, false),
+        ["0309"] = (2, 3, false),
+        ["0321"] = (3, 3, false),
+        ["0401"] = (5, 6, true),
+        ["0402"] = (3, 3, false),
+        ["0403"] = (3, 3, false),
+        ["0450"] = (5, 6, true),
+        ["0601"] = (5, 6, true),
+        ["0604"] = (4, 5, true),
+        ["0605"] = (5, 6, true),
+        ["0606"] = (2, 3, false),
+        ["0607"] = (5, 6, true),
+        ["0608"] = (5, 6, true),
+        ["0609"] = (2, 3, false),
+        ["0610"] = (3, 3, false),
+        ["0611"] = (2, 3, false),
+        ["0614"] = (1, 2, false),
+        ["0619"] = (5, 6, true),
+        ["0621"] = (2, 3, false),
+        ["0623"] = (2, 3, false),
+        ["0650"] = (2, 3, false),
+        ["0651"] = (2, 3, false),
+        ["0701"] = (5, 6, true),
+        ["0801"] = (5, 6, true),
+        ["0802"] = (5, 6, true),
+        ["0803"] = (3, 3, false),
+        ["0804"] = (3, 3, false),
+        ["0805"] = (1, 2, false),
+        ["0806"] = (5, 6, true),
+        ["0807"] = (1, 2, false),
+        ["0808"] = (4, 5, true),
+        ["0809"] = (5, 6, true),
+        ["0812"] = (4, 5, true),
+        ["0819"] = (5, 6, true),
+        ["0824"] = (2, 3, false),
+        ["0826"] = (2, 3, false),
+        ["0827"] = (3, 3, false),
+        ["0853"] = (5, 6, true),
+        ["0854"] = (1, 2, false),
+        ["0859"] = (1, 2, false),
+        ["0905"] = (5, 6, true),
+        ["0906"] = (2, 3, false),
+        ["0953"] = (1, 2, false),
+        ["1001"] = (5, 6, true),
+        ["1003"] = (2, 3, false),
+        ["1006"] = (5, 6, true),
+        ["1007"] = (2, 3, false),
+        ["1008"] = (5, 6, true),
+        ["1009"] = (2, 3, false),
+        ["1010"] = (3, 3, false),
+        ["1011"] = (5, 6, true),
+        ["1201"] = (5, 6, true),
+        ["1202"] = (5, 6, true),
+        ["1203"] = (2, 3, false),
+        ["1204"] = (2, 3, false),
+        ["1207"] = (5, 6, true),
+        ["1215"] = (5, 6, true),
+        ["1216"] = (2, 3, false),
+        ["1217"] = (4, 5, true),
+        ["1218"] = (2, 3, false),
+        ["1253"] = (5, 6, true),
+        ["1255"] = (2, 3, false),
+        ["1401"] = (5, 6, true),
+        ["1403"] = (4, 5, true),
+        ["1502"] = (5, 6, true),
+        ["1504"] = (3, 3, false),
+        ["1505"] = (2, 3, false),
+        ["1506"] = (2, 3, false),
+        ["1507"] = (4, 5, true),
+        ["1510"] = (5, 6, true),
+        ["1550"] = (2, 3, false),
+        ["1601"] = (2, 3, false),
+        ["1609"] = (5, 6, true),
+        ["1651"] = (5, 6, true),
+        ["1656"] = (2, 3, false),
+        ["1702"] = (5, 6, true),
+        ["1703"] = (2, 3, false),
+        ["1704"] = (2, 3, false),
+        ["1705"] = (4, 5, true),
+        ["1706"] = (5, 6, true),
+        ["1707"] = (2, 3, false),
+        ["1727"] = (4, 5, true),
+        ["1730"] = (4, 5, true),
+        ["1801"] = (5, 6, true),
+        ["1802"] = (2, 3, false),
+        ["1803"] = (2, 3, false),
+        ["1818"] = (1, 2, false),
+        ["1902"] = (2, 3, false),
+        ["2001"] = (1, 2, false),
+        ["2002"] = (2, 3, false),
+        ["2003"] = (4, 5, true),
+        ["2007"] = (4, 5, true),
+        ["2008"] = (5, 6, true),
+        ["2010"] = (2, 3, false),
+    };
+
+    private static int TreeAdvanceRand(ref Xoroshiro128Plus rng, ref int used, int range)
+    {
+        ulong mask = 1;
+        while (mask < (ulong)range)
+            mask <<= 1;
+        mask -= 1;
+        while (true)
+        {
+            used++;
+            ulong r = rng.Next() & mask;
+            if (r < (ulong)range)
+                return (int)r;
+        }
+    }
+
+    private static void TreeAdvanceRewardDraws(ref Xoroshiro128Plus rng, ref int used, (int Min, int Max, bool Multi) info)
+    {
+        int count = info.Min != info.Max ? TreeAdvanceRand(ref rng, ref used, info.Max - info.Min + 1) + info.Min : info.Min;
+        if (info.Multi)
+            for (int k = 0; k < count; k++)
+                TreeAdvanceRand(ref rng, ref used, 100);
+    }
+
+    private static (bool Encounter, ulong Next) TreeAdvanceStep(ulong seed, string id)
+    {
+        var info = TreeRewardTable.TryGetValue(id, out var found) ? found : (2, 3, false);
+        var rng = new Xoroshiro128Plus(seed);
+        int used = 0;
+        bool encounter = TreeAdvanceRand(ref rng, ref used, 100) < 10;
+        if (encounter)
+        {
+            rng.Next();
+            rng.Next();
+            rng.Next();
+        }
+        TreeAdvanceRewardDraws(ref rng, ref used, info);
+        return (encounter, rng.Next());
     }
 
     private async Task PerformTreeHunt(PokedexSaveData dex, CancellationToken token)
@@ -2906,7 +3073,7 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
         void Save(string line) => SafeAppendLine(file, line);
         void Say(string line) { Log(line); Save(line); }
 
-        bool Wanted(TreeSavePrediction pr) => (!cfg.BurmyOnly || pr.Species == (ushort)Species.Burmy) && cfg.Target switch
+        bool Wanted(TreeSavePrediction pr) => (!cfg.BurmyOnly || pr.Species == (ushort)Species.Burmy) && (cfg.DesiredGender == GenderType.Any || (int)cfg.DesiredGender == pr.Gender) && cfg.Target switch
         {
             TreeHuntTarget.ShinyAlpha => pr.Shiny && pr.Alpha,
             TreeHuntTarget.Shiny => pr.Shiny,
@@ -2917,7 +3084,6 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
         int rolls = cfg.ShinyRollsOverride > 0 ? cfg.ShinyRollsOverride : -1;
         var (perfect, complete) = CheckForPerfectComplete(HasCharm, dex, (ushort)Species.Burmy);
         int autoRolls = 1 + (complete ? 1 : 0) + (perfect ? 2 : 0) + (HasCharm ? 3 : 0) + (int)(SpawnType.Regular - 7);
-        Say($"[TreeHunt] Report file: {file}");
         Say($"[TreeHunt] Started. Area: Crimson Mirelands. Target: {cfg.Target}. Shiny rolls: {(rolls > 0 ? $"{rolls} (override)" : $"{autoRolls} (automatic: shiny charm {HasCharm}, Burmy research perfect {perfect})")}. " +
             "Stand at the village entrance on a save, then let it run.");
 
@@ -2938,6 +3104,36 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                     bpList.Add((bpEntry, TreeSavePredictFull(dex, bpEntry.Tree.Table, bpEntry.Value, rolls, 1), bpEntry.Tree.Id + "(alt)"));
             }
             return bpList;
+        }
+
+        int futureMinShakes = 0;
+        List<(TreeSaveEntry Entry, TreeSavePrediction Pred, string Label)> FutureHits(List<TreeSaveEntry> fhEntries)
+        {
+            var fhFound = new List<(int Shakes, TreeSaveEntry Entry, TreeSavePrediction Pred)>();
+            int fhDepth = Math.Min(cfg.AdvanceDepth, 200);
+            if (fhDepth <= 0)
+                return new List<(TreeSaveEntry Entry, TreeSavePrediction Pred, string Label)>();
+            foreach (var fhEntry in fhEntries.Where(fq => fq.Tree.Burmy).GroupBy(fq => fq.Tree.Hash).Select(fg => fg.First()))
+            {
+                ulong fhSeed = fhEntry.Value;
+                if (fhSeed == 0)
+                    continue;
+                for (int fd = 0; fd <= fhDepth; fd++)
+                {
+                    var (fhEnc, fhNext) = TreeAdvanceStep(fhSeed, fhEntry.Tree.Id);
+                    if (fd > 0 && fhEnc)
+                    {
+                        var fhPred = TreeSavePredictFull(dex, fhEntry.Tree.Table, fhSeed, rolls);
+                        if (Wanted(fhPred))
+                            fhFound.Add((fd, fhEntry, fhPred));
+                    }
+                    fhSeed = fhNext;
+                }
+            }
+            futureMinShakes = fhFound.Count > 0 ? fhFound.Min(fx => fx.Shakes) : 0;
+            return fhFound.OrderBy(fx => fx.Shakes)
+                .Select(fx => (Entry: fx.Entry, Pred: fx.Pred, Label: $"{fx.Entry.Tree.Id} >>> ADVANCE: shake it {fx.Shakes} time(s) first, then shake it again <<<"))
+                .ToList();
         }
 
         List<(TreeSaveEntry Entry, TreeSavePrediction Pred, string Label)> PickHits(List<(TreeSaveEntry Entry, TreeSavePrediction Pred, string Label)> phAll) =>
@@ -3148,7 +3344,7 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                 continue;
             }
 
-            if (earlyStop && cfg.MatchSettleSeconds > 0 && (cycles == 1 || cycles % 100 == 0 || PickHits(preds).Count > 0))
+            if (earlyStop && cfg.MatchSettleSeconds > 0 && (cycles == 1 || cycles % 100 == 0 || PickHits(preds).Count > 0 || (cfg.AdvanceDepth > 0 && FutureHits(fresh).Count > 0)))
             {
                 for (int si = 0; si < cfg.MatchSettleSeconds; si++)
                     await Click(A, 1_000, token).ConfigureAwait(false);
@@ -3172,13 +3368,22 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
             }
 
             var hits = PickHits(preds);
+            bool futureOnly = false;
+            if (hits.Count == 0 && cfg.AdvanceDepth > 0)
+            {
+                hits = FutureHits(fresh);
+                futureOnly = hits.Count > 0;
+            }
             if (hits.Count > 0)
             {
                 var lines = hits.Select(h => HitBlock(h.Entry, h.Pred, h.Label)).ToList();
                 var elapsed = DateTime.Now - started;
                 var took = elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m" : $"{elapsed.Minutes}m";
-                var text = $"**Tree hunt: match found** ({Connection.Name})\nAfter {cycles:N0} cycles, {took}.\n\n" + string.Join("\n\n", lines) +
-                    $"\n\nThe game is paused at the Home menu. Go to the tree above (it has to be shaking). Type `$continue {Connection.Name}` to resume the hunt.";
+                var header = futureOnly
+                    ? $"🚨🚨🚨 **ADVANCEMENT MATCH: SHAKE {futureMinShakes} TIME(S) FIRST** 🚨🚨🚨\n**Not shaking yet. This is a FUTURE match{(hits.Count > 1 ? $" (closest of {hits.Count}, shown first)" : string.Empty)}.** ({Connection.Name})\nAfter {cycles:N0} cycles, {took}.\n\n"
+                    : $"**Tree hunt: match found** ({Connection.Name})\nAfter {cycles:N0} cycles, {took}.\n\n";
+                var text = header + string.Join("\n\n", lines) +
+                    $"\n\nThe game is paused at the Home menu. {(futureOnly ? "Nothing is shaking right now, but the tree(s) above will give the match after the number of shakes shown. Shake it, fast travel to a camp, wait 20 minutes, and repeat. Do not leave and re-enter the area, because that re-rolls every tree." : "Go to the tree above (it has to be shaking).")} Type `$continue {Connection.Name}` to resume the hunt.";
                 foreach (var line in lines)
                     Say($"[TreeHunt] FOUND: {line.Replace("\n", " | ")}");
                 var bestHit = hits.OrderByDescending(h => (h.Pred.Shiny ? 2 : 0) + (h.Pred.Alpha ? 1 : 0)).First();

@@ -119,6 +119,9 @@ public class ArceusBotSettings : IBotStateSettings, ICountSettings
         [Category(Arceus), Description("Only stop for a Burmy. When on, a shiny or alpha Wormadam or Pachirisu from the same tree is ignored.")]
         public bool BurmyOnly { get; set; } = true;
 
+        [Category(Arceus), Description("Advances (shakes ahead). 0 = off: the hunt only looks at what the trees give right now. Above 0: when nothing is wanted right now, the hunt also checks each tree this many shakes ahead and stops if one will give a wanted spawn.")]
+        public int AdvanceDepth { get; set; } = 0;
+
         [Category(Arceus), Description("Milliseconds to hold the stick backwards after the save loads, to reach the village entrance.")]
         public int WalkBackMs { get; set; } = 3000;
 
@@ -166,6 +169,9 @@ public class ArceusBotSettings : IBotStateSettings, ICountSettings
 
         [Category(Arceus), Description("When enabled, only trees that look like they are shaking (their shake roll is below 10, usually about 4 to 6 trees per visit) can trigger a match. Disable it to match on every tree.")]
         public bool OnlyShakingTrees { get; set; } = true;
+
+        [Category(Arceus), Description("Only stop on matches of this gender. Set to Any to disable this filter. Applies to the advance search too.")]
+        public GenderType DesiredGender { get; set; } = GenderType.Any;
 
         [Category(Arceus), Description("ON (default): trees whose entry roll is the alpha slot are predicted as alpha Burmy. Turn it OFF to treat every tree as a normal Burmy (for example if alpha trees keep giving normal ones).")]
         public bool AlphaSlotsSpawnAlpha { get; set; } = true;
