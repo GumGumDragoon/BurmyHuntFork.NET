@@ -3107,6 +3107,7 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
         }
 
         int futureMinShakes = 0;
+        var futureSteps = new Dictionary<string, string>();
         List<(TreeSaveEntry Entry, TreeSavePrediction Pred, string Label)> FutureHits(List<TreeSaveEntry> fhEntries)
         {
             var fhFound = new List<(int Shakes, TreeSaveEntry Entry, TreeSavePrediction Pred)>();
@@ -3125,7 +3126,27 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                     {
                         var fhPred = TreeSavePredictFull(dex, fhEntry.Tree.Table, fhSeed, rolls);
                         if (Wanted(fhPred))
+                        {
                             fhFound.Add((fd, fhEntry, fhPred));
+                            var stepLines = new List<string>();
+                            ulong stSeed = fhEntry.Value;
+                            for (int st = 1; st <= fd + 1; st++)
+                            {
+                                var (stEnc, stNext) = TreeAdvanceStep(stSeed, fhEntry.Tree.Id);
+                                if (st == fd + 1)
+                                    stepLines.Add($"Shake {st}: **MATCH**");
+                                else if (stEnc)
+                                {
+                                    var stPred = TreeSavePredictFull(dex, fhEntry.Tree.Table, stSeed, rolls);
+                                    var stGender = stPred.Gender == 0 ? "male" : stPred.Gender == 1 ? "female" : "genderless";
+                                    stepLines.Add($"Shake {st}: {(stPred.Shiny ? "shiny " : string.Empty)}{(stPred.Alpha ? "alpha " : string.Empty)}{(Species)stPred.Species}, level {stPred.Level}, {(Nature)stPred.Nature}, {stGender}");
+                                }
+                                else
+                                    stepLines.Add($"Shake {st}: no Pokémon (items only)");
+                                stSeed = stNext;
+                            }
+                            futureSteps[$"{fhEntry.Tree.Id} >>> ADVANCE: shake it {fd} time(s) first, then shake it again <<<"] = string.Join("\n", stepLines);
+                        }
                     }
                     fhSeed = fhNext;
                 }
@@ -3377,6 +3398,8 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
             if (hits.Count > 0)
             {
                 var lines = hits.Select(h => HitBlock(h.Entry, h.Pred, h.Label)).ToList();
+                if (futureOnly && futureSteps.TryGetValue(hits[0].Label, out var stepText))
+                    lines[0] += "\n**Shake by shake:**\n" + stepText;
                 var elapsed = DateTime.Now - started;
                 var took = elapsed.TotalHours >= 1 ? $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m" : $"{elapsed.Minutes}m";
                 var header = futureOnly
@@ -3384,6 +3407,8 @@ public sealed class ArceusBot : PokeRoutineExecutor8LA, IEncounterBot
                     : $"**Tree hunt: match found** ({Connection.Name})\nAfter {cycles:N0} cycles, {took}.\n\n";
                 var text = header + string.Join("\n\n", lines) +
                     $"\n\nThe game is paused at the Home menu. {(futureOnly ? "Nothing is shaking right now, but the tree(s) above will give the match after the number of shakes shown. Shake it, fast travel to a camp, wait 20 minutes, and repeat. Do not leave and re-enter the area, because that re-rolls every tree." : "Go to the tree above (it has to be shaking).")} Type `$continue {Connection.Name}` to resume the hunt.";
+                if (text.Length > 3900)
+                    text = text[..3900];
                 foreach (var line in lines)
                     Say($"[TreeHunt] FOUND: {line.Replace("\n", " | ")}");
                 var bestHit = hits.OrderByDescending(h => (h.Pred.Shiny ? 2 : 0) + (h.Pred.Alpha ? 1 : 0)).First();
